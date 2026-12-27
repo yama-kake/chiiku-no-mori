@@ -4,7 +4,9 @@ permissions: { contents: write }
 jobs:
   make:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { i: [0, 1, 2, 3] } }
+    env: { I: "${{ matrix.i }}" }
     steps:
       - name: get
         run: |
@@ -33,16 +35,17 @@ jobs:
           echo "外にはつながらない"
           RUN=$(find engine -maxdepth 2 -name run -type f); chmod +x $RUN
           XDG_DATA_HOME=$PWD/data HF_HUB_OFFLINE=1 $RUN --host 127.0.0.1 --port 10101 --disable_sentry --output_log_utf8 > engine.log 2>&1 &
-          python3 make.py || { tail -60 engine.log; exit 1; }
+          python3 make.py $I 4 || { tail -60 engine.log; exit 1; }
           kill %1
           X
           sudo -E unshare -n bash in.sh
           sudo chown -R $USER out
-          for f in out/*.wav; do ffmpeg -loglevel error -i $f -ac 1 -b:a 96k ${f%.wav}.mp3; done; ls -la out
+          ls -la out
       - name: save
         env: { T: "${{ github.token }}" }
         run: |
           set -eu
-          cd $HOME; git clone -q --depth 1 -b voice https://x-access-token:$T@github.com/$GITHUB_REPOSITORY r; cd r; mkdir -p samples; cp ../w/out/*.mp3 samples/
+          cd $HOME; git clone -q --depth 1 -b voice https://x-access-token:$T@github.com/$GITHUB_REPOSITORY r; cd r; mkdir -p voices; cp ../w/out/* voices/
           git config user.name github-actions; git config user.email actions@users.noreply.github.com
-          git add samples; git commit -qm "見本の音声"; git push -q
+          git add voices; git diff --cached --quiet && exit 0; git commit -qm "声 $I"
+          for k in 1 2 3 4 5 6; do git push -q && exit 0; sleep $((RANDOM % 5 + 1)); git pull -q --rebase; done; exit 1
