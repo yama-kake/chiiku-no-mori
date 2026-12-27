@@ -11,5 +11,5 @@ jobs:
           set -eu
           B=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA
           curl -sfLO $B/check.py
-          python3 -m venv v; v/bin/pip -q install faster-whisper pykakasi
-          v/bin/python check.py ${{ matrix.i }} $B
+          { python3 -m venv v && v/bin/pip -q install faster-whisper pykakasi && v/bin/python check.py ${{ matrix.i }} $B; } > log.txt 2>&1 || { echo "::error title=log::$(tail -15 log.txt | cut -c1-300 | tr "\n" "~")"; exit 1; }
+          grep "^::" log.txt
