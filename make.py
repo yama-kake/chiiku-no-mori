@@ -54,17 +54,29 @@ def trim(d, rate):
     x = array.array("h", d)
     w = rate // 100
     loud = [i for i in range(0, len(x) - w, w) if math.sqrt(sum(v * v for v in x[i:i + w]) / w) > 130]
-    return x[max(0, loud[0] - w * 3):min(len(x), loud[-1] + w * 9)] if loud else x
+    return x[max(0, loud[0] - w * 8):min(len(x), loud[-1] + w * 9)] if loud else x
 
 
 lines = list(json.load(open("lines.json", encoding="utf-8")).items())
 redo, name = None, f"{I}"
 if os.path.exists("redo.json"):
     redo = json.load(open("redo.json", encoding="utf-8"))
-    lines, name = [x for x in lines if x[0] in redo["make"]], f"r{redo['round']:02d}-{I}"
+    lines, name = [x for x in lines if x[0] in redo["make"]], f"{'c' if redo.get('cand') else 'r'}{redo['round']:02d}-{I}"
 lines = lines[I::N]
 info, blob = {}, b""
+# 候補を作るときは、書き方と速さを少しずつ変えて8通り作り、名前のうしろに #番号 を付ける
+cands = []
 for key, l in lines:
+    if not (redo and redo.get("cand")):
+        cands.append((key, l, 0.88))
+        continue
+    base, kana = l["text"].rstrip("、。"), l.get("kana", l["text"]).rstrip("、。")
+    tail, bang = ("" if re.search(r"[！？]$", base) else "。"), "！"
+    if "kana" not in l:  # 日付は、うしろに言葉が続く読み方にする
+        tail = bang = "、"
+    for n, (t, speed) in enumerate([(base + tail, 0.88), (base + tail, 0.88), (base + tail, 0.82), (kana.replace(" ", "") + tail, 0.88), (kana.replace(" ", "") + tail, 0.82), (base + bang, 0.88), (base + bang, 0.82), (kana.replace(" ", "、") + tail, 0.88)]):
+        cands.append((f"{key}#{n}", {"text": t, **({"kana": l["kana"]} if "kana" in l else {})}, speed))
+for key, l, speed in cands:
     q, ok, use = query(l["text"]), True, "text"
     if "kana" in l and said(q) != want(l["kana"]):
         q2 = query(l["kana"].replace(" ", ""))
@@ -72,7 +84,7 @@ for key, l in lines:
             q, use = q2, "kana"
         else:
             ok = False
-    q["speedScale"] = 0.88
+    q["speedScale"] = speed
     for _ in range(3):  # 短すぎる・小さすぎるものは作り直す
         w = wave.open(io.BytesIO(call(f"/synthesis?speaker={STYLE}", json.dumps(q).encode())))
         rate = w.getframerate()

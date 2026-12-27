@@ -11,7 +11,7 @@ for f in sorted(glob.glob("voices/*.json")):
     b = open(f[:-5] + ".bin", "rb").read()
     for key, v in json.load(open(f, encoding="utf-8")).items():
         clips[key] = (v["sec"], b[v["at"][0]:sum(v["at"])])
-keys = json.load(open("redo.json", encoding="utf-8"))["check"] if os.path.exists("redo.json") else list(clips)
+keys = (lambda r: [f"{x}#{n}" for x in r["make"] for n in range(8)] if r.get("cand") else r["check"])(json.load(open("redo.json", encoding="utf-8"))) if os.path.exists("redo.json") else list(clips)
 NAME = dict(zip("abcdefghijklmnopqrstuvwxyz", "えー びー しー でぃー いー えふ じー えいち あい じぇい けー える えむ えぬ おー ぴー きゅー あーる えす てぃー ゆー ぶい だぶりゅー えっくす わい ぜっと".split()))
 FIX = {"今日": "きょう", "5つ": "いつつ", "4つ": "よっつ", "3つ": "みっつ", "2つ": "ふたつ", "1つ": "ひとつ", "2人": "ふたり", "1人": "ひとり", "1回": "いっかい", "二人": "ふたり", "一人": "ひとり"}
 k = pykakasi.kakasi()
@@ -39,9 +39,9 @@ for key in keys[I::N]:
     sec, b = clips[key]
     seg, _ = m.transcribe(pcm(b), language="ja", beam_size=5, condition_on_previous_text=False, without_timestamps=True, vad_filter=False)
     heard = "".join(s.text for s in seg).strip()
-    r = difflib.SequenceMatcher(None, flat(key), flat(heard)).ratio()
+    r = difflib.SequenceMatcher(None, flat(key.split("#")[0]), flat(heard)).ratio()
     n += 1
-    if r < 0.9:
+    if r < 0.9 or "#" in key:
         bad.append((round(r, 2), key, heard, sec))
 bad.sort()
 print(f"::warning title=sum::{I}: {n}個 うたがわしい{len(bad)}個")
