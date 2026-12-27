@@ -1,5 +1,5 @@
 name: voice
-on: { push: { branches: [voice], paths: [lines.json, make.py, .github/workflows/voice.yml] } }
+on: { push: { branches: [voice], paths: [lines.json, make.py, redo.json] } }
 permissions: { contents: write }
 jobs:
   make:
@@ -27,7 +27,7 @@ jobs:
       - name: make (no network)
         run: |
           set -eu
-          set -o pipefail; cd $HOME/w; curl -sfL -o lines.json https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lines.json; curl -sfL -o make.py https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/make.py; mkdir -p out
+          set -o pipefail; cd $HOME/w; curl -sfL -o lines.json https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lines.json; curl -sfL -o make.py https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/make.py; curl -sfL -o redo.json https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/redo.json || rm -f redo.json; mkdir -p out
           cat > in.sh <<'X'
           set -eu
           ip link set lo up
@@ -49,3 +49,16 @@ jobs:
           git config user.name github-actions; git config user.email actions@users.noreply.github.com
           git add voices; git diff --cached --quiet && exit 0; git commit -qm "声 $I"
           for k in 1 2 3 4 5 6; do git push -q && exit 0; sleep $((RANDOM % 5 + 1)); git pull -q --rebase; done; exit 1
+  check:
+    needs: make
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions: {}
+    strategy: { fail-fast: false, matrix: { i: [0, 1, 2, 3] } }
+    steps:
+      - run: |
+          set -eu
+          git clone -q --depth 1 -b voice https://github.com/$GITHUB_REPOSITORY r; cd r
+          command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+          { python3 -m venv ../v && ../v/bin/pip -q install faster-whisper pykakasi && ../v/bin/python check.py ${{ matrix.i }} 4; } > ../log.txt 2>&1 || { echo "::error title=log::$(tail -15 ../log.txt | cut -c1-300 | tr "\n" "~")"; exit 1; }
+          grep "^::" ../log.txt

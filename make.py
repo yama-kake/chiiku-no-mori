@@ -1,5 +1,5 @@
 """アプリのセリフを全部、あいりの声（標準・ゆっくり）で作る。外につながらない場所で動く。"""
-import array, io, json, math, re, subprocess, sys, time, urllib.parse, urllib.request, wave
+import array, io, json, math, os, re, subprocess, sys, time, urllib.parse, urllib.request, wave
 
 B, I, N = "http://127.0.0.1:10101", int(sys.argv[1]), int(sys.argv[2])
 
@@ -46,7 +46,7 @@ def said(q):
 
 def want(kana):
     """は・へ は、言葉のさいごにあるとき わ・え と読む"""
-    ws = kana.replace("こんにちは", "こんにちわ").split(" ")
+    ws = re.split(r" |(?<=、)", kana.replace("こんにちは", "こんにちわ"))
     return norm("".join(re.sub(r"へ(?=[、。！？]*$)", "え", re.sub(r"は(?=[、。！？]*$)", "わ", w)) for w in ws))
 
 
@@ -57,7 +57,12 @@ def trim(d, rate):
     return x[max(0, loud[0] - w * 3):min(len(x), loud[-1] + w * 9)] if loud else x
 
 
-lines = list(json.load(open("lines.json", encoding="utf-8")).items())[I::N]
+lines = list(json.load(open("lines.json", encoding="utf-8")).items())
+redo, name = None, f"{I}"
+if os.path.exists("redo.json"):
+    redo = json.load(open("redo.json", encoding="utf-8"))
+    lines, name = [x for x in lines if x[0] in redo["make"]], f"r{redo['round']:02d}-{I}"
+lines = lines[I::N]
 info, blob = {}, b""
 for key, l in lines:
     q, ok, use = query(l["text"]), True, "text"
@@ -88,6 +93,6 @@ for key, l in lines:
     if not ok:
         info[key]["want"] = want(l["kana"])
     blob += o
-json.dump(info, open(f"out/{I}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
-open(f"out/{I}.bin", "wb").write(blob)
+json.dump(info, open(f"out/{name}.json", "w", encoding="utf-8"), ensure_ascii=False, indent=0)
+open(f"out/{name}.bin", "wb").write(blob)
 print(len(info), len(blob), "読みがちがう", sum(not v["ok"] for v in info.values()))
