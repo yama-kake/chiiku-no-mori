@@ -1,0 +1,15 @@
+name: check
+on: { push: { branches: [voice], paths: [check.py, .github/workflows/check.yml] } }
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy: { fail-fast: false, matrix: { i: [0, 1, 2, 3] } }
+    steps:
+      - run: |
+          set -eu
+          B=https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA
+          curl -sfLO $B/check.py
+          python3 -m venv v; v/bin/pip -q install faster-whisper pykakasi
+          v/bin/python check.py ${{ matrix.i }} $B
