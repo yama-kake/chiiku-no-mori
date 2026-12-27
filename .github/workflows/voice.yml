@@ -27,7 +27,7 @@ jobs:
       - name: make (no network)
         run: |
           set -eu
-          cd $HOME/w; curl -sfL -o lines.json https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lines.json; curl -sfL -o make.py https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/make.py; mkdir -p out
+          set -o pipefail; cd $HOME/w; curl -sfL -o lines.json https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/lines.json; curl -sfL -o make.py https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$GITHUB_SHA/make.py; mkdir -p out
           cat > in.sh <<'X'
           set -eu
           ip link set lo up
@@ -35,10 +35,10 @@ jobs:
           echo "外にはつながらない"
           RUN=$(find engine -maxdepth 2 -name run -type f); chmod +x $RUN
           XDG_DATA_HOME=$PWD/data HF_HUB_OFFLINE=1 $RUN --host 127.0.0.1 --port 10101 --disable_sentry --output_log_utf8 > engine.log 2>&1 &
-          python3 make.py $I 4 || { tail -60 engine.log; exit 1; }
+          python3 make.py $1 4 || { tail -60 engine.log; exit 1; }
           kill %1
           X
-          sudo -E unshare -n bash in.sh
+          sudo unshare -n bash in.sh "$I" 2>&1 | tee all.log || { echo "::error title=log::$(tail -25 all.log | cut -c1-300 | sed "s/%/%25/g" | awk "{printf \"%s%%0A\", \$0}")"; exit 1; }
           sudo chown -R $USER out
           ls -la out
       - name: save
