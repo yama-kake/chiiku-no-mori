@@ -1,9 +1,9 @@
 """聞き取りAIに聞かせて、せりふと比べる。"""
-import difflib, glob, json, re, subprocess
+import difflib, glob, os, json, re, subprocess
 import numpy as np
 import pykakasi
 from faster_whisper import WhisperModel
-D = sorted(glob.glob("voices/*"))[-1]
+D = "out" if os.path.exists("out") else sorted(glob.glob("voices/*"))[-1]
 k = pykakasi.kakasi(); J = json.load(open(D + "/info.json", encoding="utf-8"))
 def flat(s):
     s = s.replace("18", "十八").replace("%", "パーセント").replace("％", "パーセント").replace("+", "プラス").replace("1冊", "一冊").replace("3年", "三年")
