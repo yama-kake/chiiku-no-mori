@@ -1,0 +1,52 @@
+name: movie-voice
+on: { push: { branches: [movie-voice], paths: [lines.json, make.py, check.py, .github/workflows/movie-voice.yml] } }
+permissions: { contents: write }
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: get
+        run: |
+          set -eu
+          mkdir -p $HOME/w/out && cp lines.json make.py check.py $HOME/w/ && cd $HOME/w
+          G() { curl -sfL --retry 5 --retry-all-errors --retry-delay 5 -o "$1" "$2"; }
+          A=https://api.aivis-project.com/v1/aivm-models
+          G e.7z https://github.com/Aivis-Project/AivisSpeech-Engine/releases/download/1.3.1/AivisSpeech-Engine-Linux-x64-1.3.1.7z.001 &
+          G h.aivmx "$A/9f36ec0d-8dac-42dc-aff4-149c5f99faad/download?model_type=AIVMX" &
+          G n.aivmx "$A/71e72188-2726-4739-9aa9-39567396fb2a/download?model_type=AIVMX" &
+          R=5e5cc2b628d083d0a815c4d4a4c3fe84a414f8ed
+          D=data/AivisSpeech-Engine; C=$D/BertModelCaches/models--tsukumijima--deberta-v2-large-japanese-char-wwm-onnx
+          mkdir -p $D/Models $C/snapshots/$R $C/refs; printf $R > $C/refs/main
+          for f in config.json model_fp16.onnx special_tokens_map.json tokenizer.json tokenizer_config.json vocab.txt; do G $C/snapshots/$R/$f https://huggingface.co/tsukumijima/deberta-v2-large-japanese-char-wwm-onnx/resolve/$R/$f; done
+          wait
+          printf '%s\n' "e985b43ee220e53c89f544e61eda0c88e92cf807657544548a92a89fd87d6b91  e.7z" "86690635cf7e8511bf96e53c33049b0266a46b782e6edcfc40c8ad81fde7c75d  h.aivmx" "dec42930f9fdd5948831a271fcc8b377f56001273c6d3035cf68465b6dbaf91a  n.aivmx" "23f633ae7c5900ff82b35a428b67a54e7e7911d5d6a6dcfc77967be8f1c94dc6  $C/snapshots/$R/model_fp16.onnx" | sha256sum -c
+          mv h.aivmx $D/Models/9f36ec0d-8dac-42dc-aff4-149c5f99faad.aivmx; mv n.aivmx $D/Models/71e72188-2726-4739-9aa9-39567396fb2a.aivmx
+          command -v 7z >/dev/null && command -v ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq p7zip-full ffmpeg >/dev/null; }
+          7z x -y -oengine e.7z >/dev/null; rm e.7z
+      - name: make (no network)
+        run: |
+          set -euo pipefail; cd $HOME/w
+          cat > in.sh <<'X'
+          set -eu
+          ip link set lo up
+          if curl -s -m 3 https://api.aivis-project.com >/dev/null; then echo "つながってしまう"; exit 1; fi
+          RUN=$(find engine -maxdepth 2 -name run -type f); chmod +x $RUN
+          XDG_DATA_HOME=$PWD/data HF_HUB_OFFLINE=1 $RUN --host 127.0.0.1 --port 10101 --disable_sentry --output_log_utf8 > engine.log 2>&1 &
+          python3 make.py || { tail -60 engine.log; exit 1; }
+          kill %1
+          X
+          sudo unshare -n bash in.sh 2>&1 | tee all.log || { echo "::error title=log::$(tail -25 all.log | cut -c1-300 | sed "s/%/%25/g" | awk '{printf "%s%%0A", $0}')"; exit 1; }
+          sudo chown -R $USER out
+      - name: check
+        run: |
+          cd $HOME/w; python3 -m venv v && v/bin/pip -q install faster-whisper pykakasi && v/bin/python check.py > c.log 2>&1 || echo "::warning title=check::$(tail -12 c.log | cut -c1-300 | tr '\n' '~')"
+      - name: save
+        env: { T: "${{ github.token }}" }
+        run: |
+          set -eu
+          cd $HOME; git clone -q --depth 1 -b movie-voice https://x-access-token:$T@github.com/$GITHUB_REPOSITORY r; cd r; mkdir -p voices; N=$(python3 -c "import json;print(json.load(open('lines.json'))['round'])"); mkdir -p voices/$N; cp ../w/out/* voices/$N/
+          git config user.name github-actions; git config user.email actions@users.noreply.github.com
+          git add voices; git commit -qm "voices $N"; git push -q
