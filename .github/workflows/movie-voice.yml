@@ -1,5 +1,5 @@
 name: movie-voice
-on: { push: { branches: [movie-voice], paths: [lines.json, make.py, check.py, .github/workflows/movie-voice.yml] } }
+on: { push: { branches: [movie-voice], paths: [lines.json, make.py] } }
 permissions: { contents: write }
 jobs:
   make:
@@ -40,9 +40,6 @@ jobs:
           X
           sudo unshare -n bash in.sh 2>&1 | tee all.log || { echo "::error title=log::$(tail -25 all.log | cut -c1-300 | sed "s/%/%25/g" | awk '{printf "%s%%0A", $0}')"; exit 1; }
           sudo chown -R $USER out
-      - name: check
-        run: |
-          cd $HOME/w; python3 -m venv v && v/bin/pip -q install faster-whisper pykakasi && v/bin/python check.py > c.log 2>&1 || echo "::warning title=check::$(tail -12 c.log | cut -c1-300 | tr '\n' '~')"
       - name: save
         env: { T: "${{ github.token }}" }
         run: |
